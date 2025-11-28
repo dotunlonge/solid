@@ -6,12 +6,12 @@ const CONFIG = {
     chain1: {
         rpc: import.meta.env.VITE_CHAIN1_RPC || 'http://localhost:8545',
         bridgeAddress: import.meta.env.VITE_CHAIN1_BRIDGE || '',
-        chainId: 1,
+        chainId: 31337, // Hardhat default - both chains use same ID but different RPC ports
     },
     chain2: {
         rpc: import.meta.env.VITE_CHAIN2_RPC || 'http://localhost:8546',
         bridgeAddress: import.meta.env.VITE_CHAIN2_BRIDGE || '',
-        chainId: 2,
+        chainId: 31337, // Hardhat default - both chains use same ID but different RPC ports
     },
     apiUrl: import.meta.env.VITE_API_URL || 'http://localhost:8080',
 };
@@ -115,8 +115,7 @@ async function connectWallet() {
             connectBtn.style.display = 'none';
         }
         
-        // Update token balance
-        await updateTokenBalance();
+        // Balance updates removed
         
         showAlert('Wallet connected successfully', 'success');
     } catch (error) {
@@ -442,39 +441,77 @@ document.getElementById('transferForm').addEventListener('submit', async (e) => 
         transferBtn.disabled = true;
         transferBtn.textContent = 'Processing Transaction...';
 
-        // Switch to the correct network if needed
+        // Switch to Hardhat network (31337) - both chains use this ID
         const config = fromChain === 1 ? CONFIG.chain1 : CONFIG.chain2;
-        const currentChainId = await window.ethereum.request({ method: 'eth_chainId' });
-        const targetChainId = `0x${config.chainId.toString(16)}`;
+        const hardhatChainId = 31337; // Both Hardhat nodes use this
+        const currentChainIdHex = await window.ethereum.request({ method: 'eth_chainId' });
+        const currentChainId = parseInt(currentChainIdHex, 16);
+        const targetChainIdHex = `0x${hardhatChainId.toString(16)}`;
         
-        if (currentChainId !== targetChainId) {
-            showAlert(`Switching to Chain ${fromChain}...`, 'success');
-            const switched = await switchNetwork(config.chainId);
+        if (currentChainId !== hardhatChainId) {
+            showAlert(`Switching MetaMask to Hardhat network (Chain ID ${hardhatChainId}) for ${config.rpc}...`, 'info');
+            const switched = await switchNetwork(hardhatChainId);
             if (!switched) {
-                throw new Error(`Failed to switch to Chain ${fromChain}. Please switch manually in MetaMask.`);
+                throw new Error(`Please add Hardhat network in MetaMask: Chain ID ${hardhatChainId}, RPC: ${config.rpc}`);
             }
-            // Wait a bit for network switch
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            // Wait for network switch
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            
+            // Verify switch
+            const newChainIdHex = await window.ethereum.request({ method: 'eth_chainId' });
+            const newChainId = parseInt(newChainIdHex, 16);
+            if (newChainId !== hardhatChainId) {
+                throw new Error(`Network switch failed. Please manually switch MetaMask to Chain ID ${hardhatChainId} with RPC: ${config.rpc}`);
+            }
+            
             // Refresh provider
             browserProvider = new ethers.BrowserProvider(window.ethereum);
             currentSigner = await browserProvider.getSigner();
         }
 
-        // Create contract instance with the signer for the current network
+        // Get token address using the chain-specific provider (read-only)
+        // This uses the RPC URL directly, not MetaMask's network
+        let tokenAddress;
+        try {
+            tokenAddress = await bridges[fromChain].contract.token();
+            if (!tokenAddress || tokenAddress === ethers.ZeroAddress) {
+                throw new Error('Token address is zero. Bridge contract may not be properly deployed.');
+            }
+        } catch (tokenError) {
+            const errorMsg = tokenError.message || 'Unknown error';
+            if (errorMsg.includes('BAD_DATA') || errorMsg.includes('decode') || errorMsg.includes('0x')) {
+                throw new Error(`Cannot read bridge contract at ${bridges[fromChain].address} on Chain ${fromChain}. Contract may not be deployed. Run: npm run deploy:chain${fromChain}`);
+            }
+            if (errorMsg.includes('network changed') || errorMsg.includes('NETWORK_ERROR')) {
+                throw new Error(`Network mismatch detected. Ensure MetaMask is on Chain ID ${hardhatChainId} with RPC ${config.rpc}`);
+            }
+            throw new Error(`Failed to get token address: ${errorMsg}`);
+        }
+        
+        // Create contract instances with the signer for transactions
         const bridgeContract = new ethers.Contract(
             bridges[fromChain].address,
             BRIDGE_ABI,
             currentSigner
         );
-
-        // Parse amount and validate
+        
+        const tokenContract = new ethers.Contract(tokenAddress, TOKEN_ABI, currentSigner);
+        let decimals;
+        try {
+            decimals = await tokenContract.decimals();
+        } catch (decimalsError) {
+            throw new Error(`Cannot read token contract at ${tokenAddress}. Error: ${decimalsError.message}`);
+        }
+        
+        // Parse amount using token decimals (not ETH decimals)
         let amountWei;
         try {
-            amountWei = ethers.parseEther(amount);
+            amountWei = ethers.parseUnits(amount, decimals);
             if (import.meta.env.DEV) {
                 console.log('Amount input:', amount);
+                console.log('Token decimals:', decimals);
                 console.log('Amount in Wei:', amountWei.toString());
-                console.log('Amount in ETH:', ethers.formatEther(amountWei));
+                console.log('Amount formatted:', ethers.formatUnits(amountWei, decimals));
             }
             
             if (amountWei === 0n) {
@@ -487,23 +524,17 @@ document.getElementById('transferForm').addEventListener('submit', async (e) => 
             return;
         }
 
-        // Check token balance first
+        // Check token balance
         try {
-            const tokenAddress = await bridgeContract.token();
-            const tokenContract = new ethers.Contract(tokenAddress, TOKEN_ABI, currentSigner);
             const balance = await tokenContract.balanceOf(userAddress);
-            const decimals = await tokenContract.decimals();
             
             if (import.meta.env.DEV) {
                 console.log('Token balance:', ethers.formatUnits(balance, decimals));
-                console.log('Required amount:', ethers.formatEther(amountWei));
+                console.log('Required amount:', ethers.formatUnits(amountWei, decimals));
             }
             
-            // Compare using same decimals
-            const amountWithDecimals = ethers.parseUnits(amount, decimals);
-            
-            if (balance < amountWithDecimals) {
-                showAlert(`Insufficient balance. You have ${ethers.formatUnits(balance, decimals)} tokens, but need ${ethers.formatUnits(amountWithDecimals, decimals)}`, 'error');
+            if (balance < amountWei) {
+                showAlert(`Insufficient balance. You have ${ethers.formatUnits(balance, decimals)} tokens, but need ${ethers.formatUnits(amountWei, decimals)}`, 'error');
                 transferBtn.disabled = false;
                 transferBtn.textContent = 'Initiate Transfer';
                 return;
@@ -516,7 +547,8 @@ document.getElementById('transferForm').addEventListener('submit', async (e) => 
         // Generate nonce: timestamp + random to prevent collisions
         const nonce = Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
-        showAlert(`Preparing transfer of ${ethers.formatEther(amountWei)} tokens...`, 'success');
+        showAlert(`Preparing transfer of ${ethers.formatUnits(amountWei, decimals)} tokens to ${toAddress.slice(0, 6)}...${toAddress.slice(-4)} on Chain ${toChain}...`, 'success');
+        showAlert('Note: MetaMask will show the bridge contract address and 0 ETH. This is normal - the tokens are burned via the contract call.', 'info');
 
         const tx = await bridgeContract.lock(
             toAddress,
@@ -538,15 +570,24 @@ document.getElementById('transferForm').addEventListener('submit', async (e) => 
         pollTransfers();
     } catch (error) {
         console.error('Transfer error:', error);
-        let errorMessage = error.message || 'Unknown error';
+        let errorMessage = error.message || error.toString() || 'Unknown error';
         
         // Provide more helpful error messages
-        if (errorMessage.includes('user rejected')) {
+        if (errorMessage.includes('user rejected') || errorMessage.includes('User denied')) {
             errorMessage = 'Transaction cancelled by user';
         } else if (errorMessage.includes('insufficient funds')) {
             errorMessage = 'Insufficient funds for transaction';
-        } else if (errorMessage.includes('network')) {
-            errorMessage = 'Network error. Please check your connection.';
+        } else if (errorMessage.includes('BAD_DATA') || errorMessage.includes('decode')) {
+            errorMessage = `Contract error: ${errorMessage}. Make sure contracts are deployed on Chain ${fromChain}.`;
+        } else if (errorMessage.includes('network') || errorMessage.includes('ECONNREFUSED') || errorMessage.includes('fetch failed')) {
+            errorMessage = `Network error: ${errorMessage}. Check that Hardhat nodes are running (npm run nodes).`;
+        } else if (errorMessage.includes('replacement fee too low')) {
+            errorMessage = 'Transaction already pending. Please wait or increase gas.';
+        }
+        
+        // Show full error in console for debugging
+        if (import.meta.env.DEV) {
+            console.error('Full error details:', error);
         }
         
         showAlert(`Transfer failed: ${errorMessage}`, 'error');
@@ -568,90 +609,90 @@ function showAlert(message, type) {
     }, 5000);
 }
 
-// Update token balance display for a specific chain
-async function updateChainBalance(chainNum) {
-    if (!userAddress) {
-        const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
-        if (balanceEl) {
-            balanceEl.textContent = 'Connect wallet';
-        }
-        return;
-    }
-    
-    const bridgeContract = bridges[chainNum];
-    if (!bridgeContract) {
-        const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
-        if (balanceEl) {
-            balanceEl.textContent = 'Not configured';
-        }
-        return;
-    }
-    
-    try {
-        // Test if provider is accessible with timeout
-        try {
-            const blockNumber = await Promise.race([
-                bridgeContract.provider.getBlockNumber(),
-                new Promise((_, reject) => 
-                    setTimeout(() => reject(new Error('RPC timeout')), 10000)
-                )
-            ]);
-            if (import.meta.env.DEV) {
-                console.log(`Chain ${chainNum} connected, block: ${blockNumber}`);
-            }
-        } catch (providerError) {
-            console.error(`Chain ${chainNum} provider error:`, providerError);
-            const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
-            if (balanceEl) {
-                const config = chainNum === 1 ? CONFIG.chain1 : CONFIG.chain2;
-                const errorMsg = providerError.message || '';
-                if (errorMsg.includes('timeout') || errorMsg.includes('ECONNREFUSED') || errorMsg.includes('fetch failed')) {
-                    balanceEl.textContent = `RPC unavailable (check nodes)`;
-                } else if (errorMsg.includes('CORS')) {
-                    balanceEl.textContent = `CORS error`;
-                } else {
-                    balanceEl.textContent = `RPC error`;
-                }
-            }
-            return;
-        }
-        
-        const tokenAddress = await bridgeContract.contract.token();
-        const tokenContract = new ethers.Contract(tokenAddress, TOKEN_ABI, bridgeContract.provider);
-        const balance = await tokenContract.balanceOf(userAddress);
-        const decimals = await tokenContract.decimals();
-        const symbol = await tokenContract.symbol();
-        
-        const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
-        if (balanceEl) {
-            const formattedBalance = ethers.formatUnits(balance, decimals);
-            balanceEl.textContent = `${parseFloat(formattedBalance).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${symbol}`;
-        }
-        
-        if (import.meta.env.DEV) {
-            console.log(`Chain ${chainNum} balance: ${ethers.formatUnits(balance, decimals)} ${symbol}`);
-        }
-    } catch (error) {
-        console.error(`Error updating Chain ${chainNum} balance:`, error);
-        const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
-        if (balanceEl) {
-            // Show more specific error message
-            if (error.message && error.message.includes('ECONNREFUSED')) {
-                balanceEl.textContent = 'RPC unavailable';
-            } else if (error.message && error.message.includes('network')) {
-                balanceEl.textContent = 'Network error';
-            } else {
-                balanceEl.textContent = 'Error';
-            }
-        }
-    }
-}
+// Balance update functions removed - UI elements removed
+// async function updateChainBalance(chainNum) {
+//     if (!userAddress) {
+//         const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
+//         if (balanceEl) {
+//             balanceEl.textContent = 'Connect wallet';
+//         }
+//         return;
+//     }
+//     
+//     const bridgeContract = bridges[chainNum];
+//     if (!bridgeContract) {
+//         const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
+//         if (balanceEl) {
+//             balanceEl.textContent = 'Not configured';
+//         }
+//         return;
+//     }
+//     
+//     try {
+//         // Test if provider is accessible with timeout
+//         try {
+//             const blockNumber = await Promise.race([
+//                 bridgeContract.provider.getBlockNumber(),
+//                 new Promise((_, reject) => 
+//                     setTimeout(() => reject(new Error('RPC timeout')), 10000)
+//                 )
+//             ]);
+//             if (import.meta.env.DEV) {
+//                 console.log(`Chain ${chainNum} connected, block: ${blockNumber}`);
+//             }
+//         } catch (providerError) {
+//             console.error(`Chain ${chainNum} provider error:`, providerError);
+//             const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
+//             if (balanceEl) {
+//                 const config = chainNum === 1 ? CONFIG.chain1 : CONFIG.chain2;
+//                 const errorMsg = providerError.message || '';
+//                 if (errorMsg.includes('timeout') || errorMsg.includes('ECONNREFUSED') || errorMsg.includes('fetch failed')) {
+//                     balanceEl.textContent = `RPC unavailable (check nodes)`;
+//                 } else if (errorMsg.includes('CORS')) {
+//                     balanceEl.textContent = `CORS error`;
+//                 } else {
+//                     balanceEl.textContent = `RPC error`;
+//                 }
+//             }
+//             return;
+//         }
+//         
+//         const tokenAddress = await bridgeContract.contract.token();
+//         const tokenContract = new ethers.Contract(tokenAddress, TOKEN_ABI, bridgeContract.provider);
+//         const balance = await tokenContract.balanceOf(userAddress);
+//         const decimals = await tokenContract.decimals();
+//         const symbol = await tokenContract.symbol();
+//         
+//         const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
+//         if (balanceEl) {
+//             const formattedBalance = ethers.formatUnits(balance, decimals);
+//             balanceEl.textContent = `${parseFloat(formattedBalance).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${symbol}`;
+//         }
+//         
+//         if (import.meta.env.DEV) {
+//             console.log(`Chain ${chainNum} balance: ${ethers.formatUnits(balance, decimals)} ${symbol}`);
+//         }
+//     } catch (error) {
+//         console.error(`Error updating Chain ${chainNum} balance:`, error);
+//         const balanceEl = document.getElementById(`tokenBalance${chainNum}`);
+//         if (balanceEl) {
+//             // Show more specific error message
+//             if (error.message && error.message.includes('ECONNREFUSED')) {
+//                 balanceEl.textContent = 'RPC unavailable';
+//             } else if (error.message && error.message.includes('network')) {
+//                 balanceEl.textContent = 'Network error';
+//             } else {
+//                 balanceEl.textContent = 'Error';
+//             }
+//         }
+//     }
+// }
 
-// Update all token balances
-async function updateTokenBalance() {
-    await updateChainBalance(1);
-    await updateChainBalance(2);
-}
+// Balance update functions removed - UI elements removed
+// async function updateTokenBalance() {
+//     await updateChainBalance(1);
+//     await updateChainBalance(2);
+// }
 
 // Faucet function for a specific chain
 async function getFaucetTokens(chainNum) {
@@ -703,23 +744,37 @@ async function getFaucetTokens(chainNum) {
             }
         }
         
-        // Verify RPC connection first with better error handling
+        // Verify RPC connection first with direct fetch test
         try {
-            const blockNumber = await Promise.race([
-                bridgeContract.provider.getBlockNumber(),
-                new Promise((_, reject) => 
-                    setTimeout(() => reject(new Error('RPC connection timeout')), 10000)
-                )
-            ]);
+            const testResponse = await fetch(config.rpc, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    jsonrpc: '2.0',
+                    method: 'eth_blockNumber',
+                    params: [],
+                    id: 1
+                })
+            });
+            
+            if (!testResponse.ok) {
+                throw new Error(`RPC returned status ${testResponse.status}`);
+            }
+            
+            const testData = await testResponse.json();
+            if (testData.error) {
+                throw new Error(`RPC error: ${testData.error.message || 'Unknown error'}`);
+            }
+            
             if (import.meta.env.DEV) {
-                console.log(`Chain ${chainNum} RPC verified, block: ${blockNumber}`);
+                console.log(`Chain ${chainNum} RPC verified via fetch, block: ${testData.result}`);
             }
         } catch (rpcError) {
             const errorMsg = rpcError.message || 'Unknown error';
-            if (errorMsg.includes('timeout') || errorMsg.includes('ECONNREFUSED') || errorMsg.includes('fetch failed')) {
-                throw new Error(`Cannot connect to Chain ${chainNum} RPC at ${config.rpc}. Make sure "npm run nodes" is running and the node is accessible.`);
+            if (errorMsg.includes('timeout') || errorMsg.includes('ECONNREFUSED') || errorMsg.includes('fetch failed') || errorMsg.includes('Failed to fetch')) {
+                throw new Error(`Cannot connect to Chain ${chainNum} RPC at ${config.rpc}. Make sure "npm run nodes" is running with --hostname 0.0.0.0. Restart nodes if needed.`);
             } else if (errorMsg.includes('CORS')) {
-                throw new Error(`CORS error connecting to Chain ${chainNum} RPC. The Hardhat node may need CORS enabled.`);
+                throw new Error(`CORS error. Restart nodes with: npm run nodes`);
             } else {
                 throw new Error(`Chain ${chainNum} RPC error: ${errorMsg}`);
             }
@@ -759,8 +814,7 @@ async function getFaucetTokens(chainNum) {
         await tx.wait();
         showAlert(`Successfully received 1000 test tokens on Chain ${chainNum}!`, 'success');
         
-        // Update balance
-        await updateChainBalance(chainNum);
+        // Balance updates removed
     } catch (error) {
         console.error('Faucet error:', error);
         let errorMsg = error.message || 'Unknown error';
@@ -787,20 +841,10 @@ async function getFaucetTokens(chainNum) {
     }
 }
 
-// Setup faucet buttons
-document.addEventListener('DOMContentLoaded', () => {
-    const faucetBtn1 = document.getElementById('faucetBtn1');
-    if (faucetBtn1) {
-        faucetBtn1.addEventListener('click', () => getFaucetTokens(1));
-    }
-    const faucetBtn2 = document.getElementById('faucetBtn2');
-    if (faucetBtn2) {
-        faucetBtn2.addEventListener('click', () => getFaucetTokens(2));
-    }
-});
+// Faucet buttons removed
 
 // Initialize on load
 init();
 
 // Update balance periodically and after wallet connection
-setInterval(updateTokenBalance, 10000);
+// Balance polling removed
