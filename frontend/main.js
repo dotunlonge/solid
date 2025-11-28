@@ -95,10 +95,14 @@ async function init() {
 function updateChainStatus(chainId, address) {
     const statusEl = document.getElementById(`chain${chainId}Status`);
     const addressEl = document.getElementById(`chain${chainId}Address`);
+    const badgeEl = document.getElementById(`chain${chainId}Badge`);
     
     if (statusEl && addressEl) {
-        statusEl.classList.add('connected');
+        statusEl.classList.add('active');
         addressEl.textContent = `${address.slice(0, 6)}...${address.slice(-4)}`;
+        if (badgeEl) {
+            badgeEl.classList.add('connected');
+        }
     }
 }
 
@@ -118,7 +122,8 @@ async function pollTransfers() {
 
 function updateStats(stats) {
     document.getElementById('totalTransfers').textContent = stats.total_transfers || 0;
-    document.getElementById('totalAmount').textContent = stats.total_amount || '0';
+    const totalAmount = stats.total_amount || '0';
+    document.getElementById('totalAmount').textContent = parseFloat(totalAmount).toLocaleString('en-US', { maximumFractionDigits: 2 });
     document.getElementById('chain1Transfers').textContent = stats.chain1_transfers || 0;
     document.getElementById('chain2Transfers').textContent = stats.chain2_transfers || 0;
 }
@@ -127,24 +132,49 @@ function updateTransfersList(transfers) {
     const listEl = document.getElementById('transfersList');
     
     if (transfers.length === 0) {
-        listEl.innerHTML = '<p style="text-align: center; color: #666; padding: 20px;">No transfers yet</p>';
+        listEl.innerHTML = '<div class="empty-state"><div class="empty-state-text">No transfers recorded</div></div>';
         return;
     }
 
-    listEl.innerHTML = transfers.slice().reverse().map(transfer => `
-        <div class="transfer-item">
-            <div class="transfer-info">
-                <div><strong>From:</strong> ${transfer.from.slice(0, 6)}...${transfer.from.slice(-4)}</div>
-                <div><strong>To:</strong> ${transfer.to.slice(0, 6)}...${transfer.to.slice(-4)}</div>
-                <div><strong>Chain:</strong> ${transfer.chain_id}</div>
-                <div><strong>Time:</strong> ${new Date(transfer.timestamp * 1000).toLocaleString()}</div>
+    listEl.innerHTML = transfers.slice().reverse().map(transfer => {
+        const date = new Date(transfer.timestamp * 1000);
+        const formattedDate = date.toLocaleDateString('en-US', { 
+            month: 'short', 
+            day: 'numeric', 
+            year: 'numeric' 
+        });
+        const formattedTime = date.toLocaleTimeString('en-US', { 
+            hour: '2-digit', 
+            minute: '2-digit' 
+        });
+        
+        return `
+            <div class="transfer-item">
+                <div class="transfer-details">
+                    <div class="transfer-detail">
+                        <div class="transfer-detail-label">From</div>
+                        <div class="transfer-detail-value">${transfer.from.slice(0, 8)}...${transfer.from.slice(-6)}</div>
+                    </div>
+                    <div class="transfer-detail">
+                        <div class="transfer-detail-label">To</div>
+                        <div class="transfer-detail-value">${transfer.to.slice(0, 8)}...${transfer.to.slice(-6)}</div>
+                    </div>
+                    <div class="transfer-detail">
+                        <div class="transfer-detail-label">Chain</div>
+                        <div class="transfer-detail-value">Chain ${transfer.chain_id}</div>
+                    </div>
+                    <div class="transfer-detail">
+                        <div class="transfer-detail-label">Date</div>
+                        <div class="transfer-detail-value">${formattedDate} ${formattedTime}</div>
+                    </div>
+                </div>
+                <div class="transfer-amount-section">
+                    <div class="transfer-amount">${parseFloat(ethers.formatEther(transfer.amount)).toLocaleString('en-US', { maximumFractionDigits: 6 })}</div>
+                    <span class="status-badge completed">Completed</span>
+                </div>
             </div>
-            <div>
-                <div class="transfer-amount">${ethers.formatEther(transfer.amount)}</div>
-                <div class="status completed">Completed</div>
-            </div>
-        </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
 document.getElementById('transferForm').addEventListener('submit', async (e) => {
@@ -168,7 +198,7 @@ document.getElementById('transferForm').addEventListener('submit', async (e) => 
     try {
         const transferBtn = document.getElementById('transferBtn');
         transferBtn.disabled = true;
-        transferBtn.textContent = 'Processing...';
+        transferBtn.textContent = 'Processing Transaction...';
 
         const amountWei = ethers.parseEther(amount);
         const nonce = Date.now(); // Simple nonce generation
@@ -180,19 +210,19 @@ document.getElementById('transferForm').addEventListener('submit', async (e) => 
             nonce
         );
 
-        showAlert(`Transaction sent: ${tx.hash}`, 'success');
+        showAlert(`Transaction submitted: ${tx.hash.slice(0, 10)}...${tx.hash.slice(-8)}`, 'success');
         
         await tx.wait();
-        showAlert('Transfer completed! Tokens locked on source chain.', 'success');
+        showAlert('Transfer completed successfully. Tokens locked on source chain.', 'success');
 
         transferBtn.disabled = false;
-        transferBtn.textContent = 'Transfer';
+        transferBtn.textContent = 'Initiate Transfer';
         document.getElementById('transferForm').reset();
     } catch (error) {
         console.error('Transfer error:', error);
         showAlert(`Transfer failed: ${error.message}`, 'error');
         document.getElementById('transferBtn').disabled = false;
-        document.getElementById('transferBtn').textContent = 'Transfer';
+        document.getElementById('transferBtn').textContent = 'Initiate Transfer';
     }
 });
 

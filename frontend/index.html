@@ -3,8 +3,28 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cross-Chain Bridge Demo</title>
+    <title>Cross-Chain Bridge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --bg-primary: #0a0e27;
+            --bg-secondary: #141b2d;
+            --bg-card: #1a2332;
+            --bg-card-hover: #212b3d;
+            --text-primary: #e8eaf6;
+            --text-secondary: #9ca3af;
+            --text-muted: #6b7280;
+            --accent: #3b82f6;
+            --accent-hover: #2563eb;
+            --success: #10b981;
+            --error: #ef4444;
+            --warning: #f59e0b;
+            --border: #2d3748;
+            --border-light: #374151;
+        }
+
         * {
             margin: 0;
             padding: 0;
@@ -12,273 +32,487 @@
         }
 
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
             min-height: 100vh;
-            padding: 20px;
+            padding: 0;
+            line-height: 1.6;
         }
 
-        .container {
-            max-width: 1200px;
+        .header {
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border);
+            padding: 1.5rem 0;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(10px);
+        }
+
+        .header-content {
+            max-width: 1400px;
             margin: 0 auto;
+            padding: 0 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
 
-        h1 {
-            color: white;
-            text-align: center;
-            margin-bottom: 30px;
-            font-size: 2.5em;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.2);
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--accent) 0%, #8b5cf6 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
         }
 
-        .dashboard {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 20px;
-            margin-bottom: 20px;
+        .connection-badges {
+            display: flex;
+            gap: 1rem;
         }
 
-        .card {
-            background: white;
-            border-radius: 12px;
-            padding: 25px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-        }
-
-        .card h2 {
-            color: #333;
-            margin-bottom: 15px;
-            font-size: 1.5em;
-        }
-
-        .stats {
-            display: grid;
-            grid-template-columns: repeat(2, 1fr);
-            gap: 15px;
-        }
-
-        .stat-item {
-            text-align: center;
-            padding: 15px;
-            background: #f8f9fa;
+        .chain-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.5rem 1rem;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
             border-radius: 8px;
-        }
-
-        .stat-value {
-            font-size: 2em;
-            font-weight: bold;
-            color: #667eea;
-        }
-
-        .stat-label {
-            color: #666;
-            margin-top: 5px;
-        }
-
-        .transfer-form {
-            background: white;
-            border-radius: 12px;
-            padding: 25px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-        }
-
-        .form-group {
-            margin-bottom: 20px;
-        }
-
-        label {
-            display: block;
-            margin-bottom: 8px;
-            color: #333;
+            font-size: 0.875rem;
             font-weight: 500;
         }
 
-        input, select {
-            width: 100%;
-            padding: 12px;
-            border: 2px solid #e0e0e0;
+        .chain-badge.connected {
+            border-color: var(--success);
+            background: rgba(16, 185, 129, 0.1);
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            display: inline-block;
+        }
+
+        .status-indicator.active {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        .alert-container {
+            margin-bottom: 1.5rem;
+        }
+
+        .alert {
+            padding: 1rem 1.25rem;
             border-radius: 8px;
-            font-size: 16px;
-            transition: border-color 0.3s;
+            font-size: 0.875rem;
+            font-weight: 500;
+            border-left: 3px solid;
+            animation: slideIn 0.3s ease-out;
         }
 
-        input:focus, select:focus {
-            outline: none;
-            border-color: #667eea;
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
-        button {
+        .alert.success {
+            background: rgba(16, 185, 129, 0.1);
+            border-color: var(--success);
+            color: var(--success);
+        }
+
+        .alert.error {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: var(--error);
+            color: var(--error);
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 1.75rem;
+            transition: all 0.2s ease;
+        }
+
+        .card:hover {
+            border-color: var(--border-light);
+            background: var(--bg-card-hover);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .card-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 1rem;
+        }
+
+        .stat-box {
+            padding: 1.25rem;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            transition: all 0.2s ease;
+        }
+
+        .stat-box:hover {
+            border-color: var(--accent);
+            transform: translateY(-2px);
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin-bottom: 0.25rem;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .stat-label {
+            font-size: 0.8125rem;
+            color: var(--text-secondary);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .form-group {
+            margin-bottom: 1.25rem;
+        }
+
+        .form-label {
+            display: block;
+            margin-bottom: 0.5rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .form-input,
+        .form-select {
             width: 100%;
-            padding: 15px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 0.875rem 1rem;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            color: var(--text-primary);
+            font-size: 0.9375rem;
+            font-family: 'Inter', sans-serif;
+            transition: all 0.2s ease;
+        }
+
+        .form-input:focus,
+        .form-select:focus {
+            outline: none;
+            border-color: var(--accent);
+            background: var(--bg-card);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+
+        .form-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .btn-primary {
+            width: 100%;
+            padding: 0.9375rem 1.5rem;
+            background: var(--accent);
             color: white;
             border: none;
             border-radius: 8px;
-            font-size: 18px;
-            font-weight: bold;
+            font-size: 0.9375rem;
+            font-weight: 600;
+            font-family: 'Inter', sans-serif;
             cursor: pointer;
-            transition: transform 0.2s, box-shadow 0.2s;
+            transition: all 0.2s ease;
+            letter-spacing: -0.01em;
         }
 
-        button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
         }
 
-        button:disabled {
-            opacity: 0.6;
+        .btn-primary:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
             cursor: not-allowed;
             transform: none;
         }
 
-        .transfers-list {
-            background: white;
+        .transfers-section {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
             border-radius: 12px;
-            padding: 25px;
-            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
-            max-height: 500px;
-            overflow-y: auto;
+            padding: 1.75rem;
         }
 
-        .transfer-item {
-            padding: 15px;
-            border-bottom: 1px solid #e0e0e0;
+        .section-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .section-title {
+            font-size: 1.125rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: -0.01em;
+        }
+
+        .transfers-list {
+            min-height: 200px;
+        }
+
+        .transfer-item {
+            padding: 1.25rem;
+            border-bottom: 1px solid var(--border);
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 1rem;
+            transition: background 0.2s ease;
         }
 
         .transfer-item:last-child {
             border-bottom: none;
         }
 
-        .transfer-info {
-            flex: 1;
+        .transfer-item:hover {
+            background: var(--bg-secondary);
+        }
+
+        .transfer-details {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.75rem;
+        }
+
+        .transfer-detail {
+            font-size: 0.875rem;
+        }
+
+        .transfer-detail-label {
+            color: var(--text-secondary);
+            font-weight: 500;
+            margin-bottom: 0.25rem;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 0.05em;
+        }
+
+        .transfer-detail-value {
+            color: var(--text-primary);
+            font-weight: 600;
+            font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
+        }
+
+        .transfer-amount-section {
+            text-align: right;
         }
 
         .transfer-amount {
-            font-size: 1.2em;
-            font-weight: bold;
-            color: #667eea;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent);
+            margin-bottom: 0.5rem;
+            font-variant-numeric: tabular-nums;
         }
 
-        .status {
-            padding: 5px 10px;
-            border-radius: 5px;
-            font-size: 0.9em;
+        .status-badge {
+            display: inline-block;
+            padding: 0.375rem 0.75rem;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .status-badge.completed {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--success);
+        }
+
+        .status-badge.pending {
+            background: rgba(245, 158, 11, 0.15);
+            color: var(--warning);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 3rem 1rem;
+            color: var(--text-muted);
+        }
+
+        .empty-state-text {
+            font-size: 0.9375rem;
             font-weight: 500;
         }
 
-        .status.pending {
-            background: #fff3cd;
-            color: #856404;
-        }
+        @media (max-width: 968px) {
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
 
-        .status.completed {
-            background: #d4edda;
-            color: #155724;
-        }
+            .transfer-details {
+                grid-template-columns: 1fr;
+            }
 
-        .connection-status {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 20px;
-        }
+            .container {
+                padding: 1rem;
+            }
 
-        .status-dot {
-            width: 12px;
-            height: 12px;
-            border-radius: 50%;
-            background: #dc3545;
-        }
-
-        .status-dot.connected {
-            background: #28a745;
-        }
-
-        .alert {
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 20px;
-        }
-
-        .alert.success {
-            background: #d4edda;
-            color: #155724;
-            border: 1px solid #c3e6cb;
-        }
-
-        .alert.error {
-            background: #f8d7da;
-            color: #721c24;
-            border: 1px solid #f5c6cb;
+            .header-content {
+                padding: 0 1rem;
+                flex-direction: column;
+                gap: 1rem;
+                align-items: flex-start;
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>🌉 Cross-Chain Bridge Demo</h1>
-
-        <div class="connection-status">
-            <div class="status-dot" id="chain1Status"></div>
-            <span style="color: white;">Chain 1: <span id="chain1Address">Not Connected</span></span>
-            <div class="status-dot" id="chain2Status" style="margin-left: 20px;"></div>
-            <span style="color: white;">Chain 2: <span id="chain2Address">Not Connected</span></span>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">Cross-Chain Bridge</div>
+            <div class="connection-badges">
+                <div class="chain-badge" id="chain1Badge">
+                    <span class="status-indicator" id="chain1Status"></span>
+                    <span>Chain 1: <span id="chain1Address">Not Connected</span></span>
+                </div>
+                <div class="chain-badge" id="chain2Badge">
+                    <span class="status-indicator" id="chain2Status"></span>
+                    <span>Chain 2: <span id="chain2Address">Not Connected</span></span>
+                </div>
+            </div>
         </div>
+    </header>
 
-        <div id="alertContainer"></div>
+    <div class="container">
+        <div class="alert-container" id="alertContainer"></div>
 
-        <div class="dashboard">
+        <div class="dashboard-grid">
             <div class="card">
-                <h2>📊 Statistics</h2>
-                <div class="stats">
-                    <div class="stat-item">
+                <div class="card-header">
+                    <h2 class="card-title">Statistics</h2>
+                </div>
+                <div class="stats-grid">
+                    <div class="stat-box">
                         <div class="stat-value" id="totalTransfers">0</div>
                         <div class="stat-label">Total Transfers</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-box">
                         <div class="stat-value" id="totalAmount">0</div>
                         <div class="stat-label">Total Amount</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-box">
                         <div class="stat-value" id="chain1Transfers">0</div>
-                        <div class="stat-label">Chain 1 Transfers</div>
+                        <div class="stat-label">Chain 1</div>
                     </div>
-                    <div class="stat-item">
+                    <div class="stat-box">
                         <div class="stat-value" id="chain2Transfers">0</div>
-                        <div class="stat-label">Chain 2 Transfers</div>
+                        <div class="stat-label">Chain 2</div>
                     </div>
                 </div>
             </div>
 
-            <div class="transfer-form">
-                <h2>💸 Transfer Tokens</h2>
+            <div class="card">
+                <div class="card-header">
+                    <h2 class="card-title">Transfer Tokens</h2>
+                </div>
                 <form id="transferForm">
                     <div class="form-group">
-                        <label for="fromChain">From Chain</label>
-                        <select id="fromChain" required>
+                        <label class="form-label" for="fromChain">Source Chain</label>
+                        <select class="form-select" id="fromChain" required>
                             <option value="1">Chain 1</option>
                             <option value="2">Chain 2</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label for="toAddress">To Address</label>
-                        <input type="text" id="toAddress" placeholder="0x..." required>
+                        <label class="form-label" for="toAddress">Recipient Address</label>
+                        <input 
+                            type="text" 
+                            class="form-input" 
+                            id="toAddress" 
+                            placeholder="0x742d35Cc6634C0532925a3b844Bc9e7595f0bEb" 
+                            required
+                        >
                     </div>
                     <div class="form-group">
-                        <label for="amount">Amount</label>
-                        <input type="number" id="amount" placeholder="100" min="1" required>
+                        <label class="form-label" for="amount">Amount</label>
+                        <input 
+                            type="number" 
+                            class="form-input" 
+                            id="amount" 
+                            placeholder="100" 
+                            min="1" 
+                            step="0.000001"
+                            required
+                        >
                     </div>
-                    <button type="submit" id="transferBtn">Transfer</button>
+                    <button type="submit" class="btn-primary" id="transferBtn">Initiate Transfer</button>
                 </form>
             </div>
         </div>
 
-        <div class="transfers-list">
-            <h2 style="margin-bottom: 15px;">📋 Recent Transfers</h2>
-            <div id="transfersList">
-                <p style="text-align: center; color: #666; padding: 20px;">No transfers yet</p>
+        <div class="transfers-section">
+            <div class="section-header">
+                <h2 class="section-title">Transfer History</h2>
+            </div>
+            <div class="transfers-list" id="transfersList">
+                <div class="empty-state">
+                    <div class="empty-state-text">No transfers recorded</div>
+                </div>
             </div>
         </div>
     </div>
@@ -286,4 +520,3 @@
     <script type="module" src="/main.js"></script>
 </body>
 </html>
-

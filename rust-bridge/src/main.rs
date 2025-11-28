@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
+use actix_web::{web, App, HttpServer, Result};
+use actix_cors::Cors;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TransferEvent {
@@ -77,9 +79,6 @@ async fn main() -> anyhow::Result<()> {
 }
 
 async fn start_api_server(state: AppState) -> anyhow::Result<()> {
-    use actix_web::{web, App, HttpServer, Result as ActixResult};
-    use actix_cors::Cors;
-
     HttpServer::new(move || {
         let cors = Cors::default()
             .allow_any_origin()
@@ -100,12 +99,12 @@ async fn start_api_server(state: AppState) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn get_transfers(state: web::Data<AppState>) -> ActixResult<web::Json<Vec<TransferEvent>>> {
+async fn get_transfers(state: web::Data<AppState>) -> Result<web::Json<Vec<TransferEvent>>> {
     let transfers = state.transfers.read().await;
     Ok(web::Json(transfers.clone()))
 }
 
-async fn get_stats(state: web::Data<AppState>) -> ActixResult<web::Json<serde_json::Value>> {
+async fn get_stats(state: web::Data<AppState>) -> Result<web::Json<serde_json::Value>> {
     let transfers = state.transfers.read().await;
     let total = transfers.len();
     
@@ -117,7 +116,7 @@ async fn get_stats(state: web::Data<AppState>) -> ActixResult<web::Json<serde_js
     })))
 }
 
-async fn health_check() -> ActixResult<web::Json<serde_json::Value>> {
+async fn health_check() -> Result<web::Json<serde_json::Value>> {
     Ok(web::Json(serde_json::json!({
         "status": "ok",
         "service": "cross-chain-bridge-relayer"
@@ -134,5 +133,3 @@ impl Clone for AppState {
         }
     }
 }
-
-use actix_web;
