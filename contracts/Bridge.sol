@@ -33,6 +33,7 @@ contract Bridge {
 
     function setOtherBridge(address _otherBridge) external {
         require(otherBridge == address(0), "Other bridge already set");
+        require(_otherBridge != address(0), "Invalid bridge address");
         otherBridge = _otherBridge;
     }
 
@@ -44,6 +45,7 @@ contract Bridge {
     function lock(address to, uint256 amount, uint256 targetChainId, uint256 nonce) external {
         require(targetChainId != chainId, "Cannot lock to same chain");
         require(amount > 0, "Amount must be greater than 0");
+        require(to != address(0), "Invalid recipient address");
         
         // Burn tokens on this chain
         token.burn(msg.sender, amount);
@@ -59,6 +61,8 @@ contract Bridge {
     ) external {
         require(msg.sender == relayer, "Only relayer can unlock");
         require(!processedNonces[txHash], "Transaction already processed");
+        require(to != address(0), "Invalid recipient address");
+        require(amount > 0, "Amount must be greater than 0");
         
         processedNonces[txHash] = true;
         

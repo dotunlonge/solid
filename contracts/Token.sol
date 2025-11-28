@@ -29,5 +29,13 @@ contract Token is ERC20 {
     function burn(address from, uint256 amount) external onlyBridge {
         _burn(from, amount);
     }
+
+    // Faucet function for testing - allows anyone to get test tokens
+    // Note: In production, this should have rate limiting
+    function faucet(uint256 amount) external {
+        require(amount > 0, "Amount must be greater than 0");
+        require(amount <= 10000 * 10**decimals(), "Maximum 10000 tokens per request");
+        _mint(msg.sender, amount);
+    }
 }
 

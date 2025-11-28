@@ -4,11 +4,14 @@
   "description": "Mini Cross-Chain Bridge Demo with Rust + Solidity + Ethers.js",
   "scripts": {
     "compile": "hardhat compile",
+    "nodes": "node scripts/start-nodes.js",
     "deploy:chain1": "hardhat run scripts/deploy-chain1.js --network chain1",
     "deploy:chain2": "hardhat run scripts/deploy-chain2.js --network chain2",
+    "deploy:all": "npm run deploy:chain1 && npm run deploy:chain2",
     "link": "hardhat run scripts/link-bridges.js --network chain1",
     "test": "hardhat test",
-    "frontend": "cd frontend && npm run dev"
+    "frontend": "cd frontend && npm run dev",
+    "setup": "npm run compile && npm run deploy:all && npm run link"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-toolbox": "^4.0.0",

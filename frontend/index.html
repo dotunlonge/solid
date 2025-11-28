@@ -91,6 +91,23 @@
             background: rgba(16, 185, 129, 0.1);
         }
 
+        .btn-connect {
+            padding: 0.5rem 1rem;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-connect:hover {
+            background: var(--accent-hover);
+        }
+
         .status-indicator {
             width: 8px;
             height: 8px;
@@ -287,6 +304,27 @@
             transform: none;
         }
 
+        .btn-faucet {
+            background: var(--success);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            font-family: 'Inter', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-faucet:hover:not(:disabled) {
+            background: #059669;
+            transform: translateY(-1px);
+        }
+
+        .btn-faucet:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
         .transfers-section {
             background: var(--bg-card);
             border: 1px solid var(--border);
@@ -434,6 +472,10 @@
                     <span class="status-indicator" id="chain2Status"></span>
                     <span>Chain 2: <span id="chain2Address">Not Connected</span></span>
                 </div>
+                <button class="btn-connect" id="connectWalletBtn" style="display: none;">Connect Wallet</button>
+            </div>
+            <div style="text-align: center; margin-top: 0.5rem; font-size: 0.75rem; color: var(--text-muted);">
+                <span>Note: Same wallet address works on both chains</span>
             </div>
         </div>
     </header>
@@ -469,6 +511,31 @@
             <div class="card">
                 <div class="card-header">
                     <h2 class="card-title">Transfer Tokens</h2>
+                </div>
+                <div style="margin-bottom: 1rem; padding: 1rem; background: var(--bg-secondary); border-radius: 8px; border: 1px solid var(--border);">
+                    <div style="margin-bottom: 0.75rem;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                            <span style="font-size: 0.875rem; color: var(--text-secondary);">Chain 1 Balance:</span>
+                            <span id="tokenBalance1" style="font-weight: 600; color: var(--accent);">Loading...</span>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <span style="font-size: 0.875rem; color: var(--text-secondary);">Chain 2 Balance:</span>
+                            <span id="tokenBalance2" style="font-weight: 600; color: var(--accent);">Loading...</span>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                        <button type="button" class="btn-faucet" id="faucetBtn1" style="padding: 0.5rem; font-size: 0.8125rem;">
+                            Get Tokens (Chain 1)
+                        </button>
+                        <button type="button" class="btn-faucet" id="faucetBtn2" style="padding: 0.5rem; font-size: 0.8125rem;">
+                            Get Tokens (Chain 2)
+                        </button>
+                    </div>
+                    <div style="margin-top: 0.5rem; padding: 0.5rem; background: rgba(245, 158, 11, 0.1); border-radius: 6px; border-left: 3px solid var(--warning);">
+                        <div style="font-size: 0.75rem; color: var(--warning); line-height: 1.4;">
+                            <strong>Note:</strong> MetaMask may show a security warning for unverified contracts. This is normal for local test networks. Click "I understand" to proceed.
+                        </div>
+                    </div>
                 </div>
                 <form id="transferForm">
                     <div class="form-group">
